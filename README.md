@@ -1,36 +1,178 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Eastern Thread: till & stock room
 
-## Getting Started
+In-store point of sale and inventory for a shop selling embroidered outfits.
+Staff only: there is no online shop or customer-facing site.
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, TypeScript) · Tailwind 4 · shadcn/ui (Base UI) · Supabase (Postgres, Auth, Storage, Realtime, RLS) · installable PWA. Money is GBP, stored as integer pence.
+
+| Screen | Who | What |
+|---|---|---|
+| `/pos` Sell | everyone | Scan with the camera or a USB scanner, or tap Product › Colour › Size. Cart, discount (£ or %), cash / card / split, receipt. |
+| `/returns` | everyone | Find by receipt number, pick items, refund cash or card. Stock goes back up. |
+| `/stock-in` | everyone | Colour × size grid, saved in one transaction. |
+| `/inventory` | everyone (read-only for staff) | Live stock grid (amber = low, red = 0), search, per-cell movement history. Owner can correct counts. |
+| `/dashboard` | owner | Live KPIs, sales by hour/day, best sellers, staff leaderboard, low stock, recent-sales feed. |
+| `/products` | owner | Create/edit, photo upload, colour and size chips that auto-generate variants and SKUs, A4 QR/barcode label sheets. |
+| `/reports` | owner | End-of-day cash-up (cash to count, card total, refunds), CSV export of sales and stock. |
+
+---
+
+## Setup (about 10 minutes)
+
+### 1. Create a Supabase project
+
+At [supabase.com](https://supabase.com), create a project. Then go to **Project Settings › API Keys** and copy:
+
+- the **Project URL**
+- a **publishable key** (`sb_publishable_…`)
+- a **secret key** (`sb_secret_…`)
+
+This app uses the new publishable/secret keys, not the legacy `anon`/`service_role` keys.
+
+### 2. Configure the app
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local    # then paste the three values
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`SUPABASE_SECRET_KEY` is server-side only. The seed script and integration tests use it; the browser never sees it.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 3. Create the database
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Run the two files in `supabase/migrations/`, **in order**, either way:
 
-## Learn More
+- **Dashboard:** open SQL Editor, paste each file, then click Run.
+- **CLI:** `npx supabase link --project-ref <ref>`, then `npx supabase db push`.
 
-To learn more about Next.js, take a look at the following resources:
+1. `20261215000000_eastern_thread.sql` creates:
+   - the tables
+   - the RLS policies and column grants
+   - the stock RPCs
+   - the `product-images` storage bucket
+   - Realtime publication of `variants`, `sales` and `stock_movements`
+2. `20261215010000_colour_images.sql` adds a photo per colour (`variants.image_url`).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 4. Lock down sign-ups
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Go to **Authentication › Sign In / Providers** and turn off **Allow new users to sign up**. The data stays safe even with sign-ups on, because self-registered users get no profile and see nothing. Turning them off keeps the user list clean.
 
-## Deploy on Vercel
+### 5. Seed the opening stock and logins
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Put the colour photos in `seed-images/` as `black.jpg` and `white.jpg` (`.png` and `.webp` also work), then run:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run seed -- --price 45      # the kurta's price in £
+```
+
+This creates:
+
+- the **Casual** category
+- **Casual Embroidery Kurta** (`ET-CE`) in Black and White, S–XXL: 10 variants, SKUs `ET-CE-BLK-S` … `ET-CE-WHT-XXL`, each with its own barcode (printed as Code128)
+- a photo for each colour, uploaded to Storage
+- the opening stock, added through `receive_stock` so each variant has a "received" movement with the reason *Opening stock*:
+
+  | | S | M | L | XL | XXL | Total |
+  |---|---|---|---|---|---|---|
+  | Black | 10 | 36 | 16 | 9 | 7 | 78 |
+  | White | 4 | 17 | 15 | 7 | 5 | 48 |
+
+- an **owner** and a **staff** user, whose emails and passwords are printed at the end
+
+There are **no sales**: the dashboard starts at zero and the first receipt is `ET-0001`.
+
+⚠️ Running the seed again wipes products, sales, returns and stock movements and resets the passwords. It refuses if any sales exist unless you add `--force`. Set `SEED_*_PASSWORD` in `.env.local` to keep the passwords fixed.
+
+### 6. Run
+
+```bash
+npm run dev          # http://localhost:3000
+```
+
+Open the app on a tablet on the same network with `http://<your-computer-ip>:3000`. **Camera scanning needs HTTPS**, except on localhost. Either deploy the app (Vercel works out of the box: add the three env vars) or use `next dev --experimental-https`.
+
+**Install as an app:** the PWA install prompt appears in production builds (`npm run build && npm start`, or a deployment). On a tablet, use **Add to Home Screen**.
+
+---
+
+## 2-minute demo script
+
+Use two devices or windows: **A** signed in as the **owner** on `/dashboard` (all zeros), and **B** signed in as **staff** on `/pos`. Print a label sheet first (`/products › Labels`), or show the codes on a second screen.
+
+1. **Receive stock (B: Stock in, 20 s).** Pick the *Casual Embroidery Kurta*. Enter `2` under **White / S**. Save. Toast: *"Received 2 units"*. Inventory goes from 4 to 6, live on every screen.
+2. **Sell by scanning (B: Sell, 40 s).**
+   - Tap **Scan** and scan the *ET-CE-BLK-M* label (QR or Code128). It goes into the cart.
+   - Tap *Kurta › White › XXL* five times, then once more: *"Only 5 left of White / XXL"*.
+   - Take it back down to 1. Apply a **10 %** discount, then **Charge › Cash**, tap a note and show the change.
+   - **Complete sale.** Receipt **ET-0001**; **Print** if you want.
+3. **The dashboard updates live (A, 20 s).** Without a refresh: a *"New sale ET-0001"* toast, the sale slides into Recent sales, and Revenue, Sales, Units, the hourly chart, best colour and size, and the staff leaderboard all fill in.
+4. **Return (B: Returns, 30 s).** Type `1` and press **Find**. Return the White / XXL with reason *Wrong size*, refunding to cash. The refund is the discounted price actually paid.
+5. **Stock restored (A or B: Inventory, 10 s).** White / XXL is back to 5 and the cell flashes. Tap it to see its history: *Received (Opening stock) → Sold → Returned*, with who did it and the receipt number.
+
+Bonus for the owner:
+
+- On `/reports`, show **cash to count** for today, and download the stock CSV.
+
+## How stock integrity works
+
+The client **never** writes `variants.stock`. Every change goes through a Postgres function that runs in **one transaction** and writes a `stock_movements` row (`received`, `sold`, `returned` or `adjusted`, plus `stock_after`):
+
+| RPC | Who | Notes |
+|---|---|---|
+| `complete_sale(p_items, p_discount_pence, p_payment_method, p_cash_tendered_pence, p_cash_pence, p_card_pence, p_customer_name, p_customer_phone)` | staff | Details below. |
+| `receive_stock(variant_id, qty, reason)` / `receive_stock_batch(items, reason)` | staff | The batch version is all-or-nothing. |
+| `return_items(sale_id, items, refund_method, reason)` | staff | Locks the sale. Refuses to return more than was sold minus what was already returned. Refunds the discounted price pro rata; the final return refunds exactly what's left. Sets the sale to `partially_refunded` or `refunded`. |
+| `adjust_stock(variant_id, new_count, reason)` | **owner** | Stocktake. A reason is required. |
+| `dashboard_stats(days)`, `end_of_day_report(date)` | **owner** | Uses Europe/London shop days. |
+
+`complete_sale`, step by step:
+
+1. Locks every variant in the cart with `SELECT … FOR UPDATE`, in id order so two tills can't deadlock.
+2. Rejects the sale if any line is short, e.g. *"Only 5 left of White / XXL"*.
+3. Prices the cart from the database (client prices are ignored) and validates the discount and payment.
+4. Allocates a gap-free receipt number (`ET-0001`…).
+5. Inserts the sale and sale items, decrements stock, writes the `sold` movements and returns the receipt.
+
+**Security layers:**
+
+- All functions are `SECURITY DEFINER`, check the caller's role, and have `EXECUTE` revoked from `anon`.
+- RLS lets only people with a profile read anything.
+- Only the owner can write products, prices, categories and variants.
+- `variants.stock` is in **no** column grant, so even the owner can't `UPDATE` it directly.
+- Sales, returns and movements can't be written from the client at all.
+- `CHECK (stock >= 0)` is the final backstop.
+
+**Optimistic UI:** the till takes stock off the screen the moment you tap **Complete**. If the RPC rejects the sale, the stock is put back and a toast explains why. Realtime then brings every screen into line.
+
+## Tests
+
+```bash
+npm test                  # 11 DB tests, offline: the real migrations on PGlite (Postgres in WASM)
+npm run test:integration  # against your Supabase project (uses .env.local)
+```
+
+- **Offline (`tests/db`):** normal sale; insufficient stock (full rollback, receipt counter untouched); two tills racing for the last item; discount, payment and auth validation; `return_items` (partial then full, discount pro rata, over-return refused); batch stock-in; owner-only adjust; RLS (staff can't change prices; nobody can write stock or sales directly; non-staff see nothing); report totals. PGlite has a single connection, so here the "race" runs one transaction after the other.
+- **Integration (`tests/integration`):** creates throwaway users and a hidden product, then fires **four `complete_sale` calls in parallel** at the last unit. It asserts exactly one succeeds and three fail with *"Test / M is sold out"*. Also covers a normal sale, insufficient stock, a return with restock, and RLS. It cleans up after itself.
+
+Other checks: `npm run typecheck`, `npm run lint`, `npm run build`.
+
+## Project layout
+
+```
+supabase/migrations/   schema, RLS, grants, RPCs, storage, realtime; then per-colour photos
+scripts/seed.mjs       owner/staff logins + Casual Embroidery Kurta opening stock
+seed-images/           black.jpg / white.jpg for the seed
+src/proxy.ts           session refresh + redirect to /login (Next 16 "proxy", formerly middleware)
+src/lib/auth.ts        server-side role checks for owner-only pages
+src/hooks/             useCatalog (live stock via Realtime), useRealtime
+src/app/(app)/         pos, returns, stock-in, inventory, dashboard, products, reports
+public/sw.js           service worker: static assets only, Supabase data is never cached
+tests/                 db (offline) and integration suites
+```
+
+## Notes
+
+- Time zone: "today", the hourly chart and end of day all use **Europe/London**.
+- Barcodes: each variant gets a unique numeric in-store code (prefix `20`). Labels carry a QR code of the SKU and the same code as **Code128** bars, so a phone camera, a cheap 1D USB scanner or typing the SKU all work.
+- Labels: A4, 3 × 7 (63.5 × 38.1 mm, Avery L7160 compatible). Print at 100 %. The default is one label per unit in stock, and you can skip labels already used on a partial sheet.
+- Inactive products are hidden from the till but stay in inventory and reports.
