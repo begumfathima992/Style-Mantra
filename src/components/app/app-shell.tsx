@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Barcode,
   Boxes,
   FileSpreadsheet,
   PackagePlus,
@@ -27,6 +28,7 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: BarChart3, owner: true },
   { href: "/products", label: "Products", icon: Shirt, owner: true },
   { href: "/products/hanger-labels", label: "Hanger labels", icon: Tag, owner: true },
+  { href: "/products/wall-barcodes", label: "Wall barcodes", icon: Barcode, owner: true },
   { href: "/reports", label: "Reports", icon: FileSpreadsheet, owner: true },
 ];
 

@@ -149,6 +149,20 @@ npm run seed:rails     # adds stock without wiping anything; safe to re-run
 
 `npm test` renders every rail barcode at its printed size, rasterises it at 300 and 600 dpi and decodes it with ZXing.
 
+### Wall barcodes (one per rail price)
+
+Open **Wall barcodes** in the owner menu (`/products/wall-barcodes`). It prints one A4 page with three 15 × 4 cm Code 128 barcodes, each with its price in large text above it:
+
+| Barcode | Rail product | Price |
+|---|---|---|
+| `RAIL1899` | Rail £18.99 (R1899) | £18.99 |
+| `RAIL25` | Rail £25 (R25) | £25 |
+| `RAIL35` | Rail £35 (R35) | £35 |
+
+To print, use A4 at 100% scale with headers and footers off.
+
+In `/scan`, scanning a wall barcode opens five size buttons (S, M, L, XL, XXL), each showing the stock left. Sizes with no stock are greyed out. One tap sells 1 unit of that size, then shows ✅, beeps and returns to the camera. ✕ cancels and sells nothing. The 3-second repeat-scan guard and the 10-second UNDO work the same as for a normal scan. `npm run seed:rails` creates the rail products and stock if they are missing.
+
 ## Staying signed in (30 days per phone)
 
 Staff sign in once on each phone and stay signed in for 30 days from their last use.

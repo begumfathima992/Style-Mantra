@@ -30,9 +30,13 @@ function tone(freq: number, start: number, duration: number, type: OscillatorTyp
   osc.stop(t + duration + 0.02);
 }
 
-export function feedback(kind: "ok" | "error" | "undo") {
+export function feedback(kind: "ok" | "error" | "undo" | "tap") {
   unlockAudio();
-  if (kind === "ok") {
+  if (kind === "tap") {
+    // Wall barcode recognised: short blip, then pick the size.
+    tone(1320, 0, 0.07);
+    navigator.vibrate?.(40);
+  } else if (kind === "ok") {
     tone(1320, 0, 0.12);
     tone(1760, 0.13, 0.16);
     navigator.vibrate?.(120);

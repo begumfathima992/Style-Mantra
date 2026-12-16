@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CameraOff, LayoutGrid, Loader2, RotateCcw, Undo2 } from "lucide-react";
+import { CameraOff, LayoutGrid, Loader2, RotateCcw, Undo2, X } from "lucide-react";
 import { useCatalog } from "@/hooks/use-catalog";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { getSupabase } from "@/lib/supabase/client";
 import { friendlyError } from "@/lib/errors";
 import { feedback, unlockAudio } from "@/lib/feedback";
-import { imageFor, swatch } from "@/lib/catalog";
+import { imageFor, sizeRank, swatch } from "@/lib/catalog";
+import { formatGBP } from "@/lib/money";
+import { railProductCode } from "@/lib/wall-barcodes";
 import { cn } from "@/lib/utils";
 import type { Product, Receipt, Variant } from "@/lib/types";
 
@@ -28,6 +30,9 @@ type LastSale = { saleId: string; product: Product; variant: Variant; until: num
 /**
  * "Scan = sold". Every good scan sells one unit for cash straight away,
  * shows a big confirmation for 2 seconds, and offers UNDO for 10 seconds.
+ *
+ * Wall barcodes (RAIL1899, RAIL25, RAIL35) stand for a whole rail: scanning one
+ * opens a size picker, and tapping a size sells one of that size.
  */
 export function ScanScreen() {
   useWakeLock();
@@ -40,6 +45,7 @@ export function ScanScreen() {
   const [camera, setCamera] = useState<"starting" | "on" | "error">("starting");
   const [cameraError, setCameraError] = useState("");
   const [cameraKey, setCameraKey] = useState(0);
+  const [pickerId, setPickerId] = useState<string | null>(null); // rail product waiting for a size
 
   const pausedRef = useRef(false); // true while selling or showing a result
   const seenRef = useRef(new Map<string, number>());
@@ -65,6 +71,11 @@ export function ScanScreen() {
     pausedRef.current = false;
   };
 
+  const closePicker = () => {
+    setPickerId(null);
+    pausedRef.current = false;
+  };
+
   const lookup = (code: string) => {
     const c = code.trim().toUpperCase();
     for (const p of productsRef.current ?? []) {
@@ -79,14 +90,8 @@ export function ScanScreen() {
     return (data?.stock as number | undefined) ?? fallback;
   }
 
-  const sell = useCallback(
-    async (code: string) => {
-      const hit = lookup(code);
-      if (!hit) {
-        feedback("error");
-        return show({ kind: "unknown", code });
-      }
-      const { product, variant } = hit;
+  const sellOne = useCallback(
+    async (product: Product, variant: Variant) => {
       if (variant.stock <= 0) {
         feedback("error");
         return show({ kind: "soldout", product, variant });
@@ -119,6 +124,35 @@ export function ScanScreen() {
     [patchStock, show],
   );
 
+  const handleCode = useCallback(
+    (code: string) => {
+      const railCode = railProductCode(code);
+      if (railCode) {
+        const rail = productsRef.current?.find((p) => p.code.toUpperCase() === railCode);
+        if (!rail) {
+          feedback("error");
+          return show({ kind: "unknown", code });
+        }
+        pausedRef.current = true; // camera ignores codes until a size is tapped or ✕
+        feedback("tap");
+        return setPickerId(rail.id);
+      }
+      const hit = lookup(code);
+      if (!hit) {
+        feedback("error");
+        return show({ kind: "unknown", code });
+      }
+      void sellOne(hit.product, hit.variant);
+    },
+    [sellOne, show],
+  );
+
+  const pickSize = (product: Product, variant: Variant) => {
+    unlockAudio();
+    setPickerId(null);
+    void sellOne(product, variant); // stays paused until the ✅ screen closes
+  };
+
   const onCode = useCallback(
     (raw: string) => {
       const code = raw.trim();
@@ -128,9 +162,9 @@ export function ScanScreen() {
       // Refresh on every sighting, so a label left in front of the camera is never sold twice.
       seenRef.current.set(code, now);
       if (now - last < SAME_CODE_MS || pausedRef.current) return;
-      void sell(code);
+      handleCode(code);
     },
-    [sell],
+    [handleCode],
   );
   const onCodeRef = useRef(onCode);
   useEffect(() => {
@@ -230,6 +264,9 @@ export function ScanScreen() {
     show({ kind: "undone", product: sale.product, variant: sale.variant, left });
   }
 
+  // Live product from the catalog, so the stock on each button stays current.
+  const pickerProduct = pickerId ? (products ?? []).find((p) => p.id === pickerId) ?? null : null;
+
   return (
     <main
       className="fixed inset-0 overflow-hidden bg-stone-950 text-white select-none"
@@ -281,6 +318,9 @@ export function ScanScreen() {
         </div>
       )}
 
+      {/* Rail size picker (after a wall barcode) */}
+      {pickerProduct && <SizePicker product={pickerProduct} onPick={pickSize} onCancel={closePicker} />}
+
       {/* ✅ / ❌ result */}
       {result && <ResultScreen result={result} onTap={dismiss} />}
 
@@ -297,6 +337,56 @@ export function ScanScreen() {
         </button>
       )}
     </main>
+  );
+}
+
+/** Five huge size buttons for a rail. 0 stock = greyed out and can't be tapped. */
+function SizePicker({
+  product,
+  onPick,
+  onCancel,
+}: {
+  product: Product;
+  onPick: (product: Product, variant: Variant) => void;
+  onCancel: () => void;
+}) {
+  const variants = [...product.variants].sort((a, b) => sizeRank(a.size) - sizeRank(b.size));
+  return (
+    <div className="slide-in absolute inset-0 z-20 flex flex-col bg-stone-950 p-4 pt-[max(env(safe-area-inset-top),16px)] pb-36">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="truncate text-3xl font-black">{product.name}</div>
+          <div className="text-xl opacity-70">Tap the size sold · {formatGBP(product.price_pence)}</div>
+        </div>
+        <button
+          onClick={onCancel}
+          aria-label="Cancel"
+          className="flex size-20 shrink-0 items-center justify-center rounded-3xl bg-white/15 active:scale-95"
+        >
+          <X className="size-12" strokeWidth={3} />
+        </button>
+      </div>
+      <div className="mt-4 grid flex-1 grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+        {variants.map((v) => {
+          const out = v.stock <= 0;
+          return (
+            <button
+              key={v.id}
+              disabled={out}
+              onClick={() => onPick(product, v)}
+              aria-label={`${v.size}, ${v.stock} left`}
+              className={cn(
+                "flex min-h-24 flex-col items-center justify-center rounded-3xl font-black active:scale-[.97]",
+                out ? "bg-stone-800 text-stone-500" : "bg-white text-stone-950",
+              )}
+            >
+              <span className="leading-none" style={{ fontSize: "min(16vw, 6rem)" }}>{v.size}</span>
+              <span className="tabular mt-1 text-2xl font-bold opacity-70">{out ? "0 left" : `${v.stock} left`}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
