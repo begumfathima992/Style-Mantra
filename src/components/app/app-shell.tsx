@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   PackagePlus,
   ScanBarcode,
+  ScanLine,
   Shirt,
   Undo2,
 } from "lucide-react";
@@ -27,9 +28,19 @@ const NAV = [
   { href: "/reports", label: "Reports", icon: FileSpreadsheet, owner: true },
 ];
 
-export function AppShell({ profile, children }: { profile: Profile; children: React.ReactNode }) {
+export function AppShell({
+  profile,
+  simpleScan = false,
+  children,
+}: {
+  profile: Profile;
+  simpleScan?: boolean;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
-  const items = NAV.filter((n) => !n.owner || profile.role === "owner");
+  const items = NAV.filter((n) => !n.owner || profile.role === "owner").map((n) =>
+    simpleScan && n.href === "/pos" ? { ...n, href: "/scan", label: "Scan", icon: ScanLine } : n,
+  );
   const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   return (

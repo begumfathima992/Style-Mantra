@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { SESSION_MAX_AGE_SECONDS } from "@/lib/config";
 
 export async function createSupabaseServer() {
   const cookieStore = await cookies();
@@ -8,6 +9,7 @@ export async function createSupabaseServer() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      cookieOptions: { maxAge: SESSION_MAX_AGE_SECONDS },
       cookies: {
         getAll: () => cookieStore.getAll(),
         setAll: (toSet) => {

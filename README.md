@@ -113,6 +113,20 @@ Bonus for the owner:
 
 - On `/reports`, show **cash to count** for today, and download the stock CSV.
 
+## Simple scan mode ("scan = sold")
+
+Set `SIMPLE_SCAN_MODE=true` on the host (Render: Environment, then redeploy or restart) to turn the app into a one-screen scanner for staff:
+
+- **Start screen:** the installed app opens on `/scan`. The camera starts by itself and the screen stays awake (Wake Lock, needs HTTPS). Staff stay signed in for 30 days on that device.
+- **Each scan:** a QR code, a Code128 label, or a USB/Bluetooth scanner gun **sells 1 unit for cash at the product price** via `complete_sale`. Stock drops by one and the dashboard updates live.
+- **After a sale:** the screen shows a big ✅, the colour photo and colour circle, a huge size letter and **Stock left: N** for 2 seconds, with a beep and a vibration.
+- **Repeats:** the same code is ignored until it has been out of view for 3 seconds, so an item isn't sold twice by accident.
+- **↩ UNDO:** the red button stays up for 10 seconds after each sale. It returns the item to stock through `return_items` (recorded as a cash refund with reason "Undo scan", so the audit trail stays intact).
+- **Problems:** a sold-out item or an unknown code shows a red ❌ screen with a buzz, and nothing is sold.
+- **Full till:** the cart/payment till (`/pos`) is still in the code. In this mode it redirects to `/scan`. Unset the variable to bring it back.
+
+The owner still gets the dashboard, products and reports. The ⊞ button on the scan screen opens Inventory and the rest of the menu.
+
 ## How stock integrity works
 
 The client **never** writes `variants.stock`. Every change goes through a Postgres function that runs in **one transaction** and writes a `stock_movements` row (`received`, `sold`, `returned` or `adjusted`, plus `stock_after`):
