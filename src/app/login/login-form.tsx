@@ -6,8 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getSupabase } from "@/lib/supabase/client";
-import { friendlyError } from "@/lib/errors";
+import { signIn } from "./actions";
 
 export function LoginForm() {
   const router = useRouter();
@@ -20,13 +19,12 @@ export function LoginForm() {
     const form = new FormData(e.currentTarget);
     setBusy(true);
     setError(null);
-    const { error } = await getSupabase().auth.signInWithPassword({
-      email: String(form.get("email")).trim(),
-      password: String(form.get("password")),
-    });
+    const { error } = await signIn(String(form.get("email")), String(form.get("password"))).catch(() => ({
+      error: "Can't reach the shop server. Check the connection and try again.",
+    }));
     if (error) {
       setBusy(false);
-      setError(/invalid/i.test(error.message) ? "Email or password is incorrect." : friendlyError(error));
+      setError(error);
       return;
     }
     const next = params.get("next");

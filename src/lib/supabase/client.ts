@@ -1,8 +1,8 @@
 "use client";
 
-import { createBrowserClient } from "@supabase/ssr";
+import { createBrowserClient, parseCookieHeader, serializeCookieHeader } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SESSION_MAX_AGE_SECONDS } from "@/lib/config";
+import { persistentCookieOptions } from "@/lib/auth-cookies";
 
 let client: SupabaseClient | undefined;
 
@@ -11,8 +11,18 @@ export function getSupabase() {
   client ??= createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    // Staff stay signed in on the shop device for 30 days.
-    { cookieOptions: { maxAge: SESSION_MAX_AGE_SECONDS } },
+    {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      cookies: {
+        getAll: () => parseCookieHeader(document.cookie).map(({ name, value }) => ({ name, value: value ?? "" })),
+        setAll: (toSet) => {
+          const secure = location.protocol === "https:";
+          for (const { name, value, options } of toSet) {
+            document.cookie = serializeCookieHeader(name, value, persistentCookieOptions(options, secure));
+          }
+        },
+      },
+    },
   );
   return client;
 }

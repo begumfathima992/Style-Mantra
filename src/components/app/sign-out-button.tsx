@@ -22,7 +22,9 @@ export function SignOutButton({
       size={compact ? "icon" : "default"}
       aria-label="Sign out"
       onClick={async () => {
-        await getSupabase().auth.signOut();
+        // "local": sign out this phone only. The default ("global") would sign out
+        // every phone using the same account.
+        await getSupabase().auth.signOut({ scope: "local" });
         router.replace("/login");
         router.refresh();
       }}

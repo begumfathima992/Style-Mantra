@@ -7,5 +7,5 @@
  */
 export const isSimpleScanMode = () => process.env.SIMPLE_SCAN_MODE?.trim().toLowerCase() === "true";
 
-/** How long staff stay signed in on a device. */
+/** How long staff stay signed in on a device (renewed whenever the token refreshes). */
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;

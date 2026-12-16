@@ -149,6 +149,20 @@ npm run seed:rails     # adds stock without wiping anything; safe to re-run
 
 `npm test` renders every rail barcode at its printed size, rasterises it at 300 and 600 dpi and decodes it with ZXing.
 
+## Staying signed in (30 days per phone)
+
+Staff sign in once on each phone and stay signed in for 30 days from their last use.
+
+- `src/proxy.ts` runs on every page and API request. Static files, the manifest and `sw.js` are skipped. It calls `supabase.auth.getUser()`, which refreshes an expired token, and writes the session back as a persistent cookie: `Max-Age` 30 days, `Secure`, `SameSite=Lax`, `Path=/`.
+- Sign-in runs on the server (`src/app/login/actions.ts`), so the cookie arrives as a real `Set-Cookie`. Safari limits cookies written by page scripts to 7 days.
+- A network error or a Supabase outage never signs anyone out. Staff see a "Try again" screen instead. The app goes to `/login` only when Supabase says the session is invalid, for example when it was revoked.
+- **Sign out** signs out that phone only. Other phones on the same account stay signed in.
+- The service worker never caches or intercepts `/login`, `/auth/*`, `/api/*`, pages or Supabase requests.
+- On iPhone, the installed home-screen app keeps its own cookies, separate from Safari. Sign in inside the installed app.
+- In Supabase (Authentication → Sessions), leave "Time-box user sessions" and "Inactivity timeout" off, or set them to 30 days or more.
+
+Test: sign in on the installed app, close it fully, reopen it after 2 hours. It should open straight on the scan screen. `tests/auth/proxy.test.ts` checks the cookie attributes and the redirect rules.
+
 ## How stock integrity works
 
 The client **never** writes `variants.stock`. Every change goes through a Postgres function that runs in **one transaction** and writes a `stock_movements` row (`received`, `sold`, `returned` or `adjusted`, plus `stock_after`):

@@ -1,7 +1,11 @@
 // Eastern Thread service worker.
-// Stock and sales must always be live, so data requests (Supabase) are never
-// cached. Only static assets are cached, plus an offline page for navigations.
-const VERSION = "et-v1";
+//
+// Rules:
+// - Pages, /login, /auth/*, /api/* and every Supabase request are never cached
+//   and never touched: the browser handles them directly, cookies and all.
+// - Only fingerprinted static assets (/_next/static/, /icons/) are cached.
+// - If a page can't load because the phone is offline, show /offline.
+const VERSION = "et-v2";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
@@ -19,13 +23,17 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+const NEVER_TOUCH = [/^\/login(\/|$)/, /^\/auth(\/|$)/, /^\/api(\/|$)/];
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // Supabase, fonts etc.: straight to network
+  if (url.origin !== self.location.origin) return; // Supabase etc.: straight to network
+  if (NEVER_TOUCH.some((re) => re.test(url.pathname))) return; // browser handles it, untouched
 
   if (req.mode === "navigate") {
+    // Pass the original request through as-is (cookies included); never cache pages.
     event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL)));
     return;
   }
@@ -36,7 +44,7 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok) {
+            if (res.ok && res.type === "basic") {
               const copy = res.clone();
               caches.open(VERSION).then((c) => c.put(req, copy));
             }
@@ -45,4 +53,5 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+  // Anything else (RSC payloads, server actions, images): not intercepted.
 });
