@@ -104,7 +104,7 @@ export function PosScreen() {
     const code = raw.trim().toUpperCase();
     if (!code) return;
     for (const p of products ?? []) {
-      const v = p.variants.find((x) => x.sku.toUpperCase() === code || x.barcode === code);
+      const v = p.variants.find((x) => x.sku.toUpperCase() === code || x.barcode.toUpperCase() === code);
       if (v) {
         add(v, p, "scan");
         setSelectedId(p.id);
@@ -163,10 +163,10 @@ export function PosScreen() {
               className="relative flex-1"
               onSubmit={(e) => {
                 e.preventDefault();
-                const v = codeInput.current?.value ?? "";
-                // A scanner gun types the code + Enter; plain words just filter the grid.
-                const looksLikeCode = /^(ET-|\d{8,})/i.test(v.trim());
-                if (looksLikeCode) {
+                const v = (codeInput.current?.value ?? "").trim().toUpperCase();
+                // A scanner gun types the code + Enter. An exact SKU/barcode is added; other words just filter.
+                const isCode = (products ?? []).some((p) => p.variants.some((x) => x.sku.toUpperCase() === v || x.barcode.toUpperCase() === v));
+                if (isCode) {
                   handleCode(v);
                   setQuery("");
                   if (codeInput.current) codeInput.current.value = "";
@@ -179,7 +179,7 @@ export function PosScreen() {
                 inputMode="search"
                 placeholder="Search, or scan / type a SKU and press Enter"
                 className="h-12 pl-11 text-base"
-                onChange={(e) => setQuery(/^(ET-|\d{8,})/i.test(e.target.value.trim()) ? "" : e.target.value)}
+                onChange={(e) => setQuery(e.target.value)}
               />
             </form>
             <div className="hidden lg:block">

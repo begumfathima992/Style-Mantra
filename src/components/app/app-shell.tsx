@@ -10,6 +10,7 @@ import {
   ScanBarcode,
   ScanLine,
   Shirt,
+  Tag,
   Undo2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ const NAV = [
   { href: "/inventory", label: "Inventory", icon: Boxes, owner: false },
   { href: "/dashboard", label: "Dashboard", icon: BarChart3, owner: true },
   { href: "/products", label: "Products", icon: Shirt, owner: true },
+  { href: "/products/hanger-labels", label: "Hanger labels", icon: Tag, owner: true },
   { href: "/reports", label: "Reports", icon: FileSpreadsheet, owner: true },
 ];
 
@@ -41,7 +43,10 @@ export function AppShell({
   const items = NAV.filter((n) => !n.owner || profile.role === "owner").map((n) =>
     simpleScan && n.href === "/pos" ? { ...n, href: "/scan", label: "Scan", icon: ScanLine } : n,
   );
-  const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // Highlight only the most specific match (/products/hanger-labels, not also /products).
+  const matches = items.filter((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
+  const current = matches.sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const active = (href: string) => href === current;
 
   return (
     <ProfileProvider profile={profile}>

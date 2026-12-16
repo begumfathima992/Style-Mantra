@@ -68,7 +68,7 @@ export function ScanScreen() {
   const lookup = (code: string) => {
     const c = code.trim().toUpperCase();
     for (const p of productsRef.current ?? []) {
-      const v = p.variants.find((x) => x.sku.toUpperCase() === c || x.barcode === c);
+      const v = p.variants.find((x) => x.sku.toUpperCase() === c || x.barcode.toUpperCase() === c);
       if (v) return { product: p, variant: v };
     }
     return null;
@@ -300,6 +300,9 @@ export function ScanScreen() {
   );
 }
 
+/** Rails etc. are sold in one "Standard" colour: no colour circle for those. */
+const hasColour = (colour: string) => !/^(standard|default|one colour|n\/a)$/i.test(colour.trim());
+
 function ResultScreen({ result, onTap }: { result: Result; onTap: () => void }) {
   if (result.kind === "ok" || result.kind === "undone") {
     const { product, variant, left } = result;
@@ -321,16 +324,19 @@ function ResultScreen({ result, onTap }: { result: Result; onTap: () => void }) 
             className={cn("h-[30vh] max-h-72 w-auto rounded-3xl object-cover shadow-2xl ring-4 ring-white/80", !(variant.image_url ?? imageFor(product, variant.colour)) && "hidden")}
           />
           <div className="flex flex-col items-center gap-3">
-            <span
-              aria-label={variant.colour}
-              className="size-20 rounded-full ring-4 ring-white shadow-lg"
-              style={{ backgroundColor: swatch(variant.colour) }}
-            />
+            {hasColour(variant.colour) && (
+              <span
+                aria-label={variant.colour}
+                className="size-20 rounded-full ring-4 ring-white shadow-lg"
+                style={{ backgroundColor: swatch(variant.colour) }}
+              />
+            )}
             <span className="font-black leading-none" style={{ fontSize: "min(28vw, 11rem)" }}>
               {variant.size}
             </span>
           </div>
         </div>
+        <div className="max-w-full truncate text-3xl font-semibold opacity-90">{product.name}</div>
         <div className="tabular text-4xl font-bold">
           Stock left: <span className="text-6xl font-black">{left}</span>
         </div>
@@ -344,7 +350,9 @@ function ResultScreen({ result, onTap }: { result: Result; onTap: () => void }) 
       {result.kind === "soldout" && (
         <>
           <div className="flex items-center gap-5">
-            <span className="size-16 rounded-full ring-4 ring-white" style={{ backgroundColor: swatch(result.variant.colour) }} />
+            {hasColour(result.variant.colour) && (
+              <span className="size-16 rounded-full ring-4 ring-white" style={{ backgroundColor: swatch(result.variant.colour) }} />
+            )}
             <span className="text-8xl font-black">{result.variant.size}</span>
           </div>
           <div className="text-5xl font-black">0 LEFT</div>

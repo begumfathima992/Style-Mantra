@@ -127,6 +127,28 @@ Set `SIMPLE_SCAN_MODE=true` on the host (Render: Environment, then redeploy or r
 
 The owner still gets the dashboard, products and reports. The ⊞ button on the scan screen opens Inventory and the rest of the menu.
 
+## Rails and hanger labels
+
+```bash
+npm run seed:rails     # adds stock without wiping anything; safe to re-run
+```
+
+- **Products:** category **Rails**. *Rail £18.99* (`R1899`), *Rail £25* (`R25`) and *Rail £35* (`R35`), each in colour "Standard", sizes S–XXL. That's 15 SKUs, `R1899-S` … `R35-XXL`.
+- **Barcodes:** `variants.barcode` = the SKU, so scanning a hanger label at `/scan` (or into the till's search box) finds the variant.
+- **Opening stock:** added through `receive_stock` with reason "Opening stock": S 20, M 30, L 30, XL 10, XXL 10 per rail, 300 in total.
+
+**Printing:** open **`/products/hanger-labels`** (owner menu › Hanger labels).
+
+- **Label size:** each label is 4 × 0.75 in (101.6 × 19.05 mm) with a thin grey cut border.
+- **Left 1.5 in:** a Code 128 barcode (bwip-js) with 10-module quiet zones built in, stretched to the widest bars that fit. The bars are 0.45 in tall, with the SKU and "£18.99 · M" underneath.
+- **Right 2.5 in:** blank fold/glue area, behind a dashed line.
+- **A4 layout:** 2 columns × 14 rows = 28 per sheet, 10 mm top margin. Side margins are **3.4 mm**, because two 4 in labels (203.2 mm) can't fit inside 10 mm side margins on a 210 mm page. If the printer can't reach that close to the edge, it only loses white quiet zone or the blank glue area.
+- **Quantities:** the default is one label per unit in stock (300). Filter by rail and size, and override any quantity.
+- **Order:** labels run rail by rail, then by size, down the left column and then the right.
+- **Print settings:** A4, Scale **100%** (Actual size), Margins **None**. Measure the first sheet: a label must be 4 in wide.
+
+`npm test` renders every rail barcode at its printed size, rasterises it at 300 and 600 dpi and decodes it with ZXing.
+
 ## How stock integrity works
 
 The client **never** writes `variants.stock`. Every change goes through a Postgres function that runs in **one transaction** and writes a `stock_movements` row (`received`, `sold`, `returned` or `adjusted`, plus `stock_after`):
